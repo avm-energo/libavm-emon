@@ -766,6 +766,8 @@ to find it.
 
 ## Step 4.4 — Inductive load on phase A: angle field validation (2026-08-19)
 
+Step 14 supersedes the offset and word order used in this experiment.
+
 Step 4.3 left the angle field (11) unresolved because the resistive test
 load's near-zero expected phase angle couldn't distinguish a correct
 offset from a wrong one that happened to look small. Connected an
@@ -1919,3 +1921,23 @@ another field (word 38 is 0xFFFF); its meaning is unknown.
 Implemented: `kField33FrequencyFooterWordOffset = 40`, words swapped before
 decoding (C++ and Python). Also noticed: other footer 32-bit fields (e.g.
 fields 30-32 at words 34-39) may be high-word-first too - not investigated.
+
+## Step 14 — Field 11 uses words 216–217, high word first (2026-12-08)
+
+On an EM3.1KM-02, the previous decoder combined word 215 with word 216.
+Word 216 supplies the signed integer part. Word 217 supplies the fraction.
+Each word is little-endian. The pair forms a signed 16.16 value in degrees,
+with the voltage angle minus the current angle for the corresponding phase.
+
+At 60 V, 50 Hz and about 40 mA at EMon, phase A captures gave these values:
+
+| Words 216–217 | Decoded angle | Angle from active and reactive power |
+|---|---:|---:|
+| `ffff 6417` | −0.6090° | −0.6096° |
+| `ffff ff5c` | −0.0025° | −0.0022° |
+| `0000 0717` | +0.0277° | +0.0289° |
+| `003b 61ea` | +59.3825° | +59.3820° |
+
+The first two readings previously decoded near −1°. The corrected fractional
+word follows 0.03° steps around zero. Both readers swap words 216 and 217
+before passing them to the existing signed fixed-point decoder.

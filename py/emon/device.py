@@ -87,11 +87,7 @@ class AnalogInputs:
     # first, hardware-verified at 50 / 55 / 52.347 Hz (mindflow.md "Step 13").
     # (Footer word 39, used in earlier versions, is coarse and ~1.5% low.)
     frequency: float
-    # DEGREES, not radians - confirmed against a real inductive-load test,
-    # see mindflow.md "Step 4.4". `decode_signed_fixed`'s frac_bits=16
-    # format guess was right; the field's physical unit was the wrong
-    # assumption, inherited from the "угол"/"angle" field name without a
-    # hardware check.
+    # Voltage angle minus current angle, in degrees. See mindflow.md "Step 14".
     phi_ia_ua: float
     phi_ib_ub: float
     phi_ic_uc: float
@@ -296,7 +292,8 @@ class EMonDevice:
 
         def angle(channel: str) -> float:
             off = c.channel_block_byte_offset(channel) + c.FIELD11_ANGLE_UI_WORD_OFFSET * 2
-            return codecs.decode_signed_fixed(payload[off : off + 4], frac_bits=16, total_bits=32)
+            phase_words = payload[off : off + 4]
+            return codecs.decode_signed_fixed(phase_words[2:4] + phase_words[0:2], frac_bits=16, total_bits=32)
 
         def uu_angle(channel: str) -> float:
             off = c.channel_block_byte_offset(channel) + c.FIELD12_ANGLE_UU_WORD_OFFSET * 2

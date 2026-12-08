@@ -32,11 +32,10 @@ constexpr int kResponsePayloadBytes = (kWordsPerChannelBlock * kChannelBlockCoun
 // md/mindflow.md "Step 4.3".
 constexpr int kField5RmsWordOffset = 205;
 
-// Word offset of field 11 (angle u^i) inside a channel block. Only
-// meaningful in the I blocks (Ia, Ib, Ic). CORRECTED against real
-// hardware: the doc-derived table said 216, and the value is DEGREES,
-// not radians: see md/mindflow.md "Step 4.4".
-constexpr int kField11AngleWordOffset = 215;
+// Field 11 (voltage angle minus current angle) in the Ia, Ib and Ic
+// blocks. Signed 16.16 degrees, high word first. See md/mindflow.md
+// "Step 14" for the capture that verified the fractional word.
+constexpr int kField11AngleWordOffset = 216;
 
 // Word offset of field 12 (angle between phase voltages, "u^u") inside a
 // channel block. Defined only in the U blocks: Ua block = UA1-UB1, Ub block

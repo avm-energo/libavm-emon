@@ -209,7 +209,7 @@ every field reserves space in every block even where semantically N/A):
 | 8     | 210         | 2     | RMS line @ 1st harmonic                | U blocks only |
 | 9     | 212         | 2     | mean/DC component                      | all |
 | 10    | 214         | 2     | mean-rectified value                   | all |
-| **11**| **216**     | **2** | **angle u^i**                          | I blocks only — used for phi(Ia/Ua) etc. |
+| **11**| **216**     | **2** | **angle u^i, high word first**         | I blocks only — used for phi(Ia/Ua) etc. |
 | 12    | 218         | 2     | angle u^u                              | U blocks only |
 | 13    | 220         | 4     | active power                           | all |
 | 14    | 224         | 4     | apparent power                         | all |
@@ -254,7 +254,9 @@ get_analog_inputs():
     for ch in (Ia, Ua, Ib, Ub, Ic, Uc):
         rms[ch] = decode_ufixed(payload[block_offset(ch)+408 : +4], frac_bits=20)
     for ch in (Ia, Ib, Ic):
-        angle[ch] = decode_signed_fixed(payload[block_offset(ch)+432 : +4], frac_bits=16, total_bits=32)
+        off = block_offset(ch) + 432
+        phase_words = payload[off : off + 4]
+        angle[ch] = decode_signed_fixed(phase_words[2:4] + phase_words[0:2], frac_bits=16, total_bits=32)
     frequency = decode_ufixed(payload[2904+80 : +4], frac_bits=16)
     return AnalogInputs(rms.Ia, rms.Ib, rms.Ic, rms.Ua, rms.Ub, rms.Uc,
                          frequency, angle.Ia, angle.Ib, angle.Ic)

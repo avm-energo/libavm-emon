@@ -43,19 +43,10 @@ RESPONSE_PAYLOAD_BYTES = (WORDS_PER_CHANNEL_BLOCK * len(CHANNEL_BLOCKS) + FOOTER
 # original doc-derived table; fields 6+ have not been individually
 # reverified and may need the same +1 shift - see mindflow.md.
 FIELD5_RMS_WORD_OFFSET = 205
-# Word offset of field 11 ("угол u^i") inside a channel block. Only
-# meaningful in the I blocks (Ia, Ib, Ic); reserved but unused in U blocks.
-#
-# CORRECTED against real hardware (md/mindflow.md "Step 4.4"): an
-# inductive load on phase A gave a real, non-trivial front-panel phase
-# reading (-45.63 deg) to test against - offset 216 (documented) read as
-# nonsense (~24000+); scanning found offset 215 (signed, frac_bits=16)
-# decodes to -45.96 deg, matching the front panel to within ~0.7%. Same
-# -1 word shift direction as field 33 (frequency); opposite field 5
-# (RMS)'s +1 shift - independent transcription errors, not one bug.
-# **The value is in DEGREES, not radians** - `device.py`'s `phi_*`
-# fields and this comment previously assumed radians; see its docstring.
-FIELD11_ANGLE_UI_WORD_OFFSET = 215
+# Field 11 (voltage angle minus current angle) in the Ia, Ib and Ic
+# blocks. Signed 16.16 degrees, high word first. See md/mindflow.md
+# "Step 14" for the capture that verified the fractional word.
+FIELD11_ANGLE_UI_WORD_OFFSET = 216
 # Field 12 (angle between phase voltages), U blocks only: Ua block = UA1-UB1,
 # Ub block = UB1-UC1, Uc block = UC1-UA1; degrees, signed 16.16. Found with
 # voltages at 0/-90/-200 deg - mindflow.md "Step 12".

@@ -180,7 +180,8 @@ AnalogInputs Device::getAnalogInputs()
     };
     auto angle = [&payload](int channelIndex) {
         int off = detail::channelBlockByteOffset(channelIndex) + detail::kField11AngleWordOffset * 2;
-        return detail::decodeSignedFixed(payload.mid(off, 4), 16, 32);
+        // The fixed-point decoder takes the low word first.
+        return detail::decodeSignedFixed(payload.mid(off + 2, 2) + payload.mid(off, 2), 16, 32);
     };
 
     auto uuAngle = [&payload](int channelIndex) {
