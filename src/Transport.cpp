@@ -1,4 +1,6 @@
 #include "Transport.h"
+#include "Constants.h"
+#include "D2xxPort.h"
 
 #include <libavm-emon/Exceptions.h>
 
@@ -9,9 +11,15 @@
 namespace avm_emon::detail {
 
 Transport::Transport(const QString &portName, LinkType linkType, int timeoutMs)
-    : m_port(std::make_unique<QSerialPort>())
-    , m_timeoutMs(timeoutMs)
+    : m_timeoutMs(timeoutMs)
 {
+#ifdef Q_OS_WIN
+    if (linkType == LinkType::Usb) {
+        m_usb = std::make_unique<D2xxPort>(portName, timeoutMs);
+        return;
+    }
+#endif
+    m_port = std::make_unique<QSerialPort>();
     // Open FIRST, then configure - matching Qt's own examples. Setting
     // parameters before open() is documented to work, but the Windows
     // backend doesn't reliably apply pre-open settings in practice.
@@ -62,6 +70,10 @@ Transport::~Transport() = default;
 
 QByteArray Transport::readExact(int n)
 {
+#ifdef Q_OS_WIN
+    if (m_usb)
+        return m_usb->read(n);
+#endif
     // Event-loop-driven (readyRead signal + QEventLoop) rather than the
     // blocking waitForReadyRead()/read() polling pattern - the pattern
     // Qt's own serial port examples use for bulk reads. Kept as good
@@ -95,16 +107,30 @@ QByteArray Transport::readExact(int n)
 
 QByteArray Transport::request(const QByteArray &frame, int retries)
 {
+#ifdef Q_OS_WIN
+    // Never repeat a settings write on an uncertain reply.
+    if (m_usb) {
+        const bool readOnly = frame.size() >= 2 &&
+            (frame[1] == char(Mode::CalcAll) || frame[1] == char(Mode::ReadFram));
+        retries = readOnly ? qMin(retries, 1) : 0;
+    }
+#endif
     qsizetype lastPartialSize = 0;
     for (int attempt = 0; attempt <= retries; ++attempt) {
-        m_port->clear(QSerialPort::Input);
-        m_port->write(frame);
-        if (!m_port->waitForBytesWritten(m_timeoutMs)) {
-            if (attempt < retries)
-                continue;
-            throw ProtocolError(QStringLiteral("timed out writing request"));
+#ifdef Q_OS_WIN
+        if (m_usb) {
+            m_usb->send(frame);
+        } else
+#endif
+        {
+            m_port->clear(QSerialPort::Input);
+            m_port->write(frame);
+            if (!m_port->waitForBytesWritten(m_timeoutMs)) {
+                if (attempt < retries)
+                    continue;
+                throw ProtocolError(QStringLiteral("timed out writing request"));
+            }
         }
-
         QByteArray header = readExact(4);
         if (header.size() != 4) {
             lastPartialSize = header.size();

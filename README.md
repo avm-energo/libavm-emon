@@ -66,9 +66,24 @@ Every call throws `avm_emon::ProtocolError` or `avm_emon::DeviceError`
 (both derive from `avm_emon::Exception`) on failure - there's nothing to
 manually check on a successful return, the frame's CRC has already been
 validated before the call returns. See `examples/` for complete,
-runnable programs, including the outer-retry pattern recommended for
-`getAnalogInputs()` over USB (see "Known limitations" below for why).
+runnable programs.
 
+## Windows USB
+
+Select the EMon COM port as before. Windows USB uses the system FTDI D2XX
+driver (ftd2xx.dll) with an 8192-byte USB IN request. The FTDI adapter must
+have a unique serial number and a COM assignment. Close other readers first.
+The library checks the opened handle against the selected COM port and
+reports an error if D2XX is unavailable. RS-232 and Linux use QSerialPort.
+
+A short Windows USB read permits one fresh request for Mode 3 or 15.
+Mode 2 writes are never automatically repeated on this path. Avoid another
+retry loop in the caller. The existing constructor timeout applies per read.
+
+For a manual check, run usb_read_test PORT METER_SERIAL with the built DLL
+on PATH. It checks identity and supported ranges twice across a reconnect
+and reads 100 measurements without changing ranges. usb_transport_test
+exercises framing and retry behavior offline on Windows.
 # Supported link types
 
 |            | RS-232  | USB           |
