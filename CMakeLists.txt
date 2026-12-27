@@ -1,175 +1,140 @@
-cmake_minimum_required(VERSION 3.18)
+cmake_minimum_required(VERSION 3.25)
 
-project(libavm-emon
-  DESCRIPTION "EM-3.1KM (EMon) power-quality meter protocol library for AVM-Energo projects"
-  VERSION 2.0.0)
+set(AVM_EMON_VERSION 2.1.1)
+if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR
+   AND DEFINED ENV{AVM_PROJECT_VERSION}) # cmake-lint: disable=W0106
+  if(NOT "$ENV{AVM_PROJECT_VERSION}" STREQUAL "")
+    set(AVM_EMON_VERSION "$ENV{AVM_PROJECT_VERSION}")
+  endif()
+endif()
 
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_AUTOMOC ON)
-set(CMAKE_AUTOUIC ON)
-set(CMAKE_AUTORCC ON)
-set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_BINARY_DIR}")
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+project(
+  libavm-emon
+  VERSION ${AVM_EMON_VERSION}
+  LANGUAGES CXX
+  DESCRIPTION "EM-3.1KM (EMon) power-quality meter protocol library"
+  HOMEPAGE_URL "https://git.avmenergo.ru/avm-energo/libavm-emon")
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
-# Getting CMake system name
-string(TOLOWER "${CMAKE_SYSTEM_NAME}" SYSTEM_NAME)
+find_package(Qt6 REQUIRED COMPONENTS Core SerialPort)
 
-if(SYSTEM_NAME STREQUAL "linux")
-    message(STATUS "${PROJECT_NAME} compiling for linux")
-    add_compile_definitions(SYSTEM_TYPE=0)
-elseif(SYSTEM_NAME STREQUAL "windows")
-    message(STATUS "${PROJECT_NAME} compiling for windows")
-    add_compile_definitions(SYSTEM_TYPE=1)
-else()
-    message(STATUS "${PROJECT_NAME} compiling for unknown")
-    add_compile_definitions(SYSTEM_TYPE=2)
-endif()
+set(EMON_PUBLIC_HEADERS
+    include/libavm-emon/Calibration.h include/libavm-emon/Device.h
+    include/libavm-emon/Exceptions.h include/libavm-emon/Types.h
+    include/libavm-emon/emon_export.h)
 
-# Setup build type if it's not specified
-if(NOT CMAKE_BUILD_TYPE)
-  set(CMAKE_BUILD_TYPE "Release" CACHE STRING "Build type" FORCE)
-  message(STATUS "CMAKE_BUILD_TYPE is not specified. Using default: ${CMAKE_BUILD_TYPE}")
-  # Possible values of build type for cmake-gui
-  set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS "Debug" "Release" "MinSizeRel" "RelWithDebInfo")
-endif()
+set(EMON_SOURCES
+    src/Calibration.cpp
+    src/Codecs.cpp
+    src/Codecs.h
+    src/Constants.h
+    src/Crc.cpp
+    src/Crc.h
+    src/D2xxPort.cpp
+    src/D2xxPort.h
+    src/Device.cpp
+    src/Frame.cpp
+    src/Frame.h
+    src/Transport.cpp
+    src/Transport.h
+    ${EMON_PUBLIC_HEADERS})
 
-find_package(QT NAMES Qt6)
-find_package(Qt${QT_VERSION_MAJOR}
-  COMPONENTS Core SerialPort REQUIRED
-)
+add_library(${PROJECT_NAME} ${EMON_SOURCES})
+set(EMON_INSTALL_TARGETS ${PROJECT_NAME})
 
-message(STATUS "QT version is: ${QT_VERSION}")
-
-#------------------------------------------------------------------------------#
-############################## Target definition ###############################
-#------------------------------------------------------------------------------#
-# Define target sources
-file(GLOB_RECURSE cpp_sources ${PROJECT_SOURCE_DIR}/src/*.cpp)
-file(GLOB_RECURSE h_sources ${PROJECT_SOURCE_DIR}/include/*.h)
-
-# Library building settings
 if(BUILD_SHARED_LIBS)
-    message(STATUS "${PROJECT_NAME} ${PROJECT_VERSION} SHARED LIBRARY")
-    add_library(${PROJECT_NAME} SHARED ${h_sources} ${cpp_sources})
-    target_compile_definitions(${PROJECT_NAME} PRIVATE -DEMON_EXPORTS)
-    target_compile_definitions(${PROJECT_NAME} INTERFACE -DEMON_IMPORTS)
+  target_compile_definitions(
+    ${PROJECT_NAME}
+    PRIVATE EMON_EXPORTS
+    INTERFACE EMON_IMPORTS)
+  if(PROJECT_IS_TOP_LEVEL)
+    add_library(${PROJECT_NAME}-static STATIC ${EMON_SOURCES})
+    target_compile_definitions(${PROJECT_NAME}-static PUBLIC HAVE_STATIC_BUILD)
+    if(NOT MSVC)
+      set_target_properties(${PROJECT_NAME}-static PROPERTIES OUTPUT_NAME
+                                                              ${PROJECT_NAME})
+    endif()
+    list(APPEND EMON_INSTALL_TARGETS ${PROJECT_NAME}-static)
+  endif()
 else()
-    message(STATUS "${PROJECT_NAME} ${PROJECT_VERSION} STATIC LIBRARY")
-    add_library(${PROJECT_NAME} STATIC ${h_sources} ${cpp_sources})
-    target_compile_definitions(${PROJECT_NAME} PUBLIC -DHAVE_STATIC_BUILD)
+  target_compile_definitions(${PROJECT_NAME} PUBLIC HAVE_STATIC_BUILD)
 endif()
 
-# add synonym for avm-emon
-add_library(avm-energo::${PROJECT_NAME} ALIAS ${PROJECT_NAME})
+set_target_properties(
+  ${PROJECT_NAME} PROPERTIES VERSION ${PROJECT_VERSION}
+                             SOVERSION ${PROJECT_VERSION_MAJOR})
 
-# Set project version as target property
-set_target_properties(${PROJECT_NAME} PROPERTIES
-  VERSION ${PROJECT_VERSION}
-  SOVERSION ${PROJECT_VERSION_MAJOR}
-  PREFIX ""
-)
+foreach(emon_target IN LISTS EMON_INSTALL_TARGETS)
+  set_target_properties(
+    ${emon_target}
+    PROPERTIES AUTOMOC ON
+               POSITION_INDEPENDENT_CODE ON
+               PREFIX "")
+  target_compile_features(${emon_target} PUBLIC cxx_std_17)
+  target_compile_definitions(${emon_target} PUBLIC CMAKE_CONFIG)
+  target_include_directories(
+    ${emon_target}
+    PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+           "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
+  target_link_libraries(${emon_target} PUBLIC Qt6::Core Qt6::SerialPort)
+  if(MSVC)
+    target_compile_options(${emon_target} PRIVATE /W4)
+  else()
+    target_compile_options(${emon_target} PRIVATE -Wall -Wextra -Wpedantic
+                                                  -Wno-nullability-extension)
+  endif()
+endforeach()
 
-target_link_libraries(
-    ${PROJECT_NAME} PUBLIC
-    Qt${QT_VERSION_MAJOR}::Core
-    Qt${QT_VERSION_MAJOR}::SerialPort
-)
-
-target_compile_definitions(${PROJECT_NAME} PUBLIC -DCMAKE_CONFIG)
-
-# Using compile warnings to detect bugs and mistakes
-if(SYSTEM_NAME STREQUAL "windows")
-  target_compile_options(${PROJECT_NAME} PRIVATE)
-else() # GCC or Clang
-  target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -Wpedantic -Wno-nullability-extension)
-endif()
-
-target_include_directories(${PROJECT_NAME} PUBLIC
-  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
-  "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
-
-# --- Install libs and binaries ---
-set(PROJECT_INSTALL_CMAKEDIR "${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}"
-    CACHE STRING "Path to ${PROJECT_NAME} CMake files")
-
-# Components: "runtime" (the shared library) and "devel" (static lib, headers, CMake package files, .so symlink)
-# - used by CPack to split libX / libX-dev(el) packages; a plain `cmake --install` still installs everything.
-install(TARGETS ${PROJECT_NAME}
-        EXPORT ${PROJECT_NAME}_Targets
-        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT devel
-        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT runtime NAMELINK_COMPONENT devel
-        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT runtime)
-
-# --- Copying public headers with the directory structure ---
-install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/" # source directory
-        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} # target directory (source included ${PROJECT_NAME} already)
-        COMPONENT devel
-        FILES_MATCHING # install only matched files
-        PATTERN "*.h" # select header files
-)
-
-# create version file for cmake project
-write_basic_package_version_file(${PROJECT_NAME}ConfigVersion.cmake
-    VERSION ${PROJECT_VERSION}
-    COMPATIBILITY SameMajorVersion)
-
-configure_package_config_file(
-    "${PROJECT_SOURCE_DIR}/cmake/${PROJECT_NAME}Config.cmake.in"
-    "${PROJECT_BINARY_DIR}/${PROJECT_NAME}Config.cmake"
-    INSTALL_DESTINATION
-    ${PROJECT_INSTALL_CMAKEDIR})
-
-install(EXPORT ${PROJECT_NAME}_Targets
-        FILE ${PROJECT_NAME}Targets.cmake
-        NAMESPACE ${PROJECT_NAME}::
-        DESTINATION ${PROJECT_INSTALL_CMAKEDIR} COMPONENT devel)
-
-install(FILES "${PROJECT_BINARY_DIR}/${PROJECT_NAME}Config.cmake"
-        "${PROJECT_BINARY_DIR}/${PROJECT_NAME}ConfigVersion.cmake"
-        DESTINATION ${PROJECT_INSTALL_CMAKEDIR} COMPONENT devel)
-
-set(VERSION_IN ${CMAKE_CURRENT_SOURCE_DIR}/VERSION.in)
-set(VERSION_OUT ${CMAKE_CURRENT_SOURCE_DIR}/package/src/VERSION)
-configure_file(${VERSION_IN} ${VERSION_OUT} @ONLY)
-
-# Manual hardware test executable and usage examples - dev-only, not
-# installed/packaged. Only built when this is the top-level project, so
-# consumers pulling this in via add_subdirectory()/FetchContent don't get
-# them too.
-if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+if(PROJECT_IS_TOP_LEVEL)
   add_subdirectory(tests)
   add_subdirectory(examples)
 endif()
 
-# --- Packaging (CPack, used by .gitlab-ci.yml): libavm-emon + libavm-emon-dev (.deb) / libavm-emon-devel (.rpm) ---
-# Only for the top-level project, so FetchContent consumers don't get it. Configure with -DBUILD_SHARED_LIBS=ON.
-if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
-  set(AVM_LIB_VERSION "${PROJECT_VERSION}" CACHE STRING "Version stamped on the packages")
-  set(CPACK_PACKAGE_NAME "${PROJECT_NAME}")
-  set(CPACK_PACKAGE_VERSION "${AVM_LIB_VERSION}")
-  set(CPACK_PACKAGE_VENDOR "AVM-Energo LLC")
-  set(CPACK_PACKAGE_CONTACT "AVM-Energo LLC <support@avmenergo.ru>")
-  set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "${PROJECT_DESCRIPTION}")
-  set(CPACK_PACKAGE_HOMEPAGE_URL "https://git.avmenergo.ru/avm-energo/${PROJECT_NAME}")
-  set(CPACK_COMPONENTS_ALL runtime devel)
-  set(CPACK_DEB_COMPONENT_INSTALL ON)
-  set(CPACK_RPM_COMPONENT_INSTALL ON)
-  set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
-  set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
-  set(CPACK_DEBIAN_RUNTIME_PACKAGE_NAME "${PROJECT_NAME}")
-  set(CPACK_DEBIAN_DEVEL_PACKAGE_NAME "${PROJECT_NAME}-dev")
-  set(CPACK_DEBIAN_RUNTIME_PACKAGE_SHLIBDEPS ON)
-  set(CPACK_DEBIAN_DEVEL_PACKAGE_DEPENDS "${PROJECT_NAME} (= ${AVM_LIB_VERSION})")
-  set(CPACK_RPM_RUNTIME_PACKAGE_NAME "${PROJECT_NAME}")
-  set(CPACK_RPM_DEVEL_PACKAGE_NAME "${PROJECT_NAME}-devel")
-  set(CPACK_RPM_DEVEL_PACKAGE_REQUIRES "${PROJECT_NAME} = ${AVM_LIB_VERSION}")
-  set(CPACK_RPM_PACKAGE_LICENSE "GPLv3")
-  set(CPACK_RPM_PACKAGE_GROUP "System Environment/Libraries")
-  include(CPack)
+set(PROJECT_INSTALL_CMAKEDIR
+    "${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}"
+    CACHE STRING "Path to ${PROJECT_NAME} CMake files")
+
+install(
+  TARGETS ${EMON_INSTALL_TARGETS}
+  EXPORT ${PROJECT_NAME}_Targets
+  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT runtime
+  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+          COMPONENT runtime
+          NAMELINK_COMPONENT dev
+  ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT dev)
+
+install(
+  DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/"
+  DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+  COMPONENT dev
+  FILES_MATCHING
+  PATTERN "*.h")
+
+write_basic_package_version_file(
+  "${PROJECT_BINARY_DIR}/${PROJECT_NAME}ConfigVersion.cmake"
+  VERSION ${PROJECT_VERSION}
+  COMPATIBILITY SameMajorVersion)
+
+configure_package_config_file(
+  "${CMAKE_CURRENT_SOURCE_DIR}/cmake/${PROJECT_NAME}Config.cmake.in"
+  "${PROJECT_BINARY_DIR}/${PROJECT_NAME}Config.cmake"
+  INSTALL_DESTINATION "${PROJECT_INSTALL_CMAKEDIR}")
+
+install(
+  EXPORT ${PROJECT_NAME}_Targets
+  FILE ${PROJECT_NAME}Targets.cmake
+  NAMESPACE ${PROJECT_NAME}::
+  DESTINATION "${PROJECT_INSTALL_CMAKEDIR}"
+  COMPONENT dev)
+
+install(
+  FILES "${PROJECT_BINARY_DIR}/${PROJECT_NAME}Config.cmake"
+        "${PROJECT_BINARY_DIR}/${PROJECT_NAME}ConfigVersion.cmake"
+  DESTINATION "${PROJECT_INSTALL_CMAKEDIR}"
+  COMPONENT dev)
+
+if(PROJECT_IS_TOP_LEVEL)
+  include(cmake/cpack-options.cmake)
 endif()
