@@ -13,11 +13,6 @@ device's own USB port, not a generic virtual-COM assumption) and implements
 `GetDeviceInfo`, `SetLimits`, `GetSupportedLimits` and `GetAnalogInputs`
 (plus the historical identity API in `Calibration.h`).
 
-A parallel Python implementation in `py/` was used to reverse-engineer and
-validate the protocol against real hardware before the C++ port. The full
-investigation log is in `md/mindflow.md`, the implementation plan in
-`md/plan.md`, and the wire-format reference in `md/pseudocode.md`.
-
 # Requirements
 
 - Tools:
@@ -96,8 +91,7 @@ target_link_libraries(my_app PRIVATE libavm-emon::libavm-emon)
 ```
 
 Via `add_subdirectory()` / `FetchContent` (target name is `libavm-emon` or
-`libavm-emon-static`; the former `avm-energo::libavm-emon` alias is no longer
-created):
+`libavm-emon-static`):
 
 ```cmake
 add_subdirectory(libavm-emon)

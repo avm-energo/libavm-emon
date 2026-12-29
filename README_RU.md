@@ -12,10 +12,6 @@ English version: [README.md](README.md)
 USB-порт устройства) и реализует `GetDeviceInfo`, `SetLimits`, `GetSupportedLimits` и
 `GetAnalogInputs` (а также исторический API из `Calibration.h` для обратной совместимости).
 
-Параллельная реализация на Python (`py/`) использовалась для обратной разработки и проверки
-протокола на реальном оборудовании до переноса в C++. Полная история исследования —
-в `md/mindflow.md`, план работ — в `md/plan.md`, описание формата кадров — в `md/pseudocode.md`.
-
 # Требования
 
 - Инструменты:
@@ -90,8 +86,7 @@ find_package(libavm-emon CONFIG REQUIRED)
 target_link_libraries(my_app PRIVATE libavm-emon::libavm-emon)
 ```
 
-Через `add_subdirectory()` / `FetchContent` (имя цели — `libavm-emon` или `libavm-emon-static`;
-прежний алиас `avm-energo::libavm-emon` больше не создаётся):
+Через `add_subdirectory()` / `FetchContent` (имя цели — `libavm-emon` или `libavm-emon-static`):
 
 ```cmake
 add_subdirectory(libavm-emon)
